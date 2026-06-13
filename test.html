@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多媒體設計互動測驗</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .hidden { display: none !important; }
+        /* 簡單的載入動畫 */
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #4f46e5;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4 font-sans text-slate-800">
+
+    <div id="app-container" class="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden fade-in relative">
+        <div class="h-2 bg-indigo-600 w-full"></div>
+
+        <!-- 全域載入遮罩 -->
+        <div id="loading-overlay" class="hidden absolute inset-0 bg-white/80 flex flex-col items-center justify-center z-50">
+            <div class="loader mb-2"></div>
+            <p class="text-sm text-indigo-600 font-medium" id="loading-text">處理中...</p>
+        </div>
+
+        <div class="p-8">
+            <!-- 視圖 1: 認證 (登入/註冊) -->
+            <div id="auth-view">
+                <h1 class="text-2xl font-bold text-center mb-6 text-indigo-900" id="auth-title">系統登入</h1>
+                <form id="auth-form" class="space-y-5">
+                    <div>
+                        <label for="username" class="block text-sm font-medium text-slate-700">帳號 (Name)</label>
+                        <input type="text" id="username" required class="mt-1 block w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm shadow-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label for="password" class="block text-sm font-medium text-slate-700">密碼 (Password)</label>
+                        <input type="password" id="password" required class="mt-1 block w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm shadow-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+                    </div>
+                    <div id="auth-message" class="text-sm text-center font-medium h-4 text-red-500"></div>
+                    <button type="submit" id="auth-submit-btn" class="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 transition-colors">
+                        登入
+                    </button>
+                </form>
+                <div class="mt-6 text-center text-sm">
+                    <span class="text-slate-500" id="auth-toggle-text">還沒有帳號嗎？</span>
+                    <button id="toggle-auth-mode" class="font-medium text-indigo-600 hover:text-indigo-500 transition-colors">點此註冊</button>
+                </div>
+            </div>
+
+            <!-- 視圖 2: 個人首頁 (Dashboard) -->
+            <div id="dashboard-view" class="hidden">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-indigo-900">哈囉，<span id="display-username"></span></h2>
+                    <button id="logout-btn" class="text-sm text-slate-500 hover:text-red-500 transition-colors">登出</button>
+                </div>
+
+                <button id="start-quiz-btn" class="w-full mb-8 flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-base font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors shadow-indigo-200 shadow-lg">
+                    開始進行測驗
+                </button>
+
+                <div>
+                    <h3 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">歷史成績紀錄</h3>
+                    <div id="history-container" class="space-y-2 max-h-48 overflow-y-auto pr-2">
+                        <!-- 歷史紀錄動態產生 -->
+                    </div>
+                    <p id="no-history-msg" class="text-sm text-slate-400 text-center py-4 hidden">目前還沒有測驗紀錄喔！</p>
+                </div>
+            </div>
+
+            <!-- 視圖 3: 測驗畫面 -->
+            <div id="quiz-view" class="hidden">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-lg font-bold text-indigo-900">多媒體設計測驗</h2>
+                    <span class="text-sm font-medium bg-indigo-100 text-indigo-800 py-1 px-3 rounded-full" id="question-counter">1 / 5</span>
+                </div>
+                
+                <div class="mb-6">
+                    <h3 id="question-text" class="text-lg font-medium text-slate-800 mb-4">題目載入中...</h3>
+                    <div id="options-container" class="space-y-3"></div>
+                </div>
+
+                <div class="flex justify-end">
+                    <button id="next-btn" disabled class="py-2 px-5 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all">
+                        下一題
+                    </button>
+                </div>
+            </div>
+
+            <!-- 視圖 4: 測驗結果 -->
+            <div id="result-view" class="hidden text-center">
+                <div class="mb-6">
+                    <div class="inline-flex items-center justify-center w-20 h-20 bg-green-100 rounded-full mb-4 text-green-500">
+                        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                    </div>
+                    <h2 class="text-2xl font-bold text-slate-800 mb-2">測驗完成！</h2>
+                    <p class="text-slate-600">你的成績已成功儲存</p>
+                    <div class="text-5xl font-black text-indigo-600 mt-4 mb-2" id="score-display">100</div>
+                    <p class="text-sm text-slate-500">滿分 100 分</p>
+                </div>
+                <button id="back-to-dashboard-btn" class="w-full py-2.5 px-4 border border-indigo-600 rounded-lg shadow-sm text-sm font-medium text-indigo-600 bg-white hover:bg-indigo-50 transition-colors">
+                    返回個人首頁
+                </button>
+            </div>
+            
+        </div>
+    </div>
+
+    <script>
+        // 設定區
+        const GOOGLE_APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyMfg_VQPUnz0EWNOzmBbbptkzekgH5N5F5guwmoDxWciEHi_KTGpeLcs6nkMqHaA4p/exec'; 
+
+        // 測驗題庫
+        const quizData = [
+            { question: "關於「向量圖」與「點陣圖」的敘述，何者正確？", options: ["向量圖由像素組成", "向量圖放大不失真", "兩者載入速度相同", "點陣圖適合Logo"], answer: 1 },
+            { question: "網頁設計中「UI」和「UX」分別代表？", options: ["介面 與 體驗", "互動 與 執行", "通用 與 體驗", "身分 與 標記"], answer: 0 },
+            { question: "螢幕顯示的光之三原色（RGB）為何？", options: ["紅黃藍", "青洋紅黃", "紅綠藍", "黑白灰"], answer: 2 },
+            { question: "下列何種圖片格式「不支援」透明背景？", options: ["PNG", "GIF", "WebP", "JPEG"], answer: 3 },
+            { question: "影片製作中「FPS」代表什麼？", options: ["檔案處理系統", "焦點定位系統", "每秒顯示影格數", "第一人稱視角"], answer: 2 }
+        ];
+
+        // 狀態變數
+        let currentMode = 'login';
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let currentUser = null;
+
+        // DOM 選取
+        const views = {
+            auth: document.getElementById('auth-view'),
+            dashboard: document.getElementById('dashboard-view'),
+            quiz: document.getElementById('quiz-view'),
+            result: document.getElementById('result-view')
+        };
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const loadingText = document.getElementById('loading-text');
+
+        // 切換登入註冊
+        document.getElementById('toggle-auth-mode').addEventListener('click', () => {
+            currentMode = currentMode === 'login' ? 'register' : 'login';
+            document.getElementById('auth-title').textContent = currentMode === 'login' ? '系統登入' : '帳號註冊';
+            document.getElementById('auth-submit-btn').textContent = currentMode === 'login' ? '登入' : '註冊帳號';
+            document.getElementById('auth-toggle-text').textContent = currentMode === 'login' ? '還沒有帳號嗎？' : '已經有帳號了？';
+            document.getElementById('toggle-auth-mode').textContent = currentMode === 'login' ? '點此註冊' : '點此登入';
+            showMessage('');
+        });
+
+        function showMessage(msg, type) {
+            const el = document.getElementById('auth-message');
+            el.textContent = msg;
+            el.className = `text-sm text-center font-medium h-4 ${type === 'error' ? 'text-red-500' : 'text-green-600'}`;
+        }
+
+        function showLoading(msg) {
+            loadingText.textContent = msg;
+            loadingOverlay.classList.remove('hidden');
+        }
+        function hideLoading() {
+            loadingOverlay.classList.add('hidden');
+        }
+
+        function switchView(targetViewKey) {
+            Object.values(views).forEach(view => view.classList.add('hidden'));
+            views[targetViewKey].classList.remove('hidden');
+            views[targetViewKey].classList.add('fade-in');
+        }
+
+        // 登入/註冊表單提交
+        document.getElementById('auth-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value.trim();
+            if (!username || !password) return showMessage('請輸入帳號密碼', 'error');
+
+            showLoading(currentMode === 'login' ? '登入中...' : '註冊中...');
+            const time = new Date().toLocaleString('zh-TW');
+
+            if (GOOGLE_APP_SCRIPT_URL) {
+                try {
+                    const res = await fetch(GOOGLE_APP_SCRIPT_URL, {
+                        method: 'POST',
+                        body: JSON.stringify({ action: currentMode, name: username, password, time }),
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        if (currentMode === 'login') enterDashboard(username);
+                        else { showMessage('註冊成功！請登入', 'success'); document.getElementById('toggle-auth-mode').click(); }
+                    } else {
+                        showMessage(data.message, 'error');
+                    }
+                } catch (err) { showMessage('網路錯誤', 'error'); }
+            } else {
+                // 本地模擬
+                let users = JSON.parse(localStorage.getItem('mockDB_users') || '[]');
+                if (currentMode === 'register') {
+                    if (users.find(u => u.name === username)) showMessage('帳號已存在', 'error');
+                    else { users.push({ name: username, password, time }); localStorage.setItem('mockDB_users', JSON.stringify(users)); document.getElementById('toggle-auth-mode').click(); showMessage('註冊成功！', 'success'); }
+                } else {
+                    if (users.find(u => u.name === username && u.password === password)) enterDashboard(username);
+                    else showMessage('帳號或密碼錯誤', 'error');
+                }
+            }
+            hideLoading();
+        });
+
+        // 進入 Dashboard 
+        async function enterDashboard(name) {
+            currentUser = name;
+            document.getElementById('display-username').textContent = name;
+            document.getElementById('password').value = ''; // 清空密碼
+            switchView('dashboard');
+            await loadHistory();
+        }
+
+        // 載入歷史紀錄
+        async function loadHistory() {
+            const container = document.getElementById('history-container');
+            const noMsg = document.getElementById('no-history-msg');
+            container.innerHTML = '';
+            showLoading('載入成績中...');
+
+            let history = [];
+            if (GOOGLE_APP_SCRIPT_URL) {
+                try {
+                    const res = await fetch(GOOGLE_APP_SCRIPT_URL, {
+                        method: 'POST',
+                        body: JSON.stringify({ action: 'getHistory', name: currentUser }),
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                    });
+                    const data = await res.json();
+                    if (data.success) history = data.history.reverse(); // 反轉讓最新的在上面
+                } catch (e) { console.error('獲取紀錄失敗'); }
+            } else {
+                // 本地模擬
+                const scores = JSON.parse(localStorage.getItem('mockDB_scores') || '[]');
+                history = scores.filter(s => s.name === currentUser).reverse();
+            }
+
+            hideLoading();
+
+            if (history.length === 0) {
+                noMsg.classList.remove('hidden');
+            } else {
+                noMsg.classList.add('hidden');
+                history.forEach(record => {
+                    const el = document.createElement('div');
+                    el.className = "flex justify-between items-center p-3 bg-slate-50 rounded-lg border border-slate-200";
+                    el.innerHTML = `
+                        <span class="text-xs text-slate-500">${record.time}</span>
+                        <span class="font-bold ${record.score >= 60 ? 'text-green-600' : 'text-red-500'}">${record.score} 分</span>
+                    `;
+                    container.appendChild(el);
+                });
+            }
+        }
+
+        // 登出
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            currentUser = null;
+            switchView('auth');
+        });
+
+        // 開始測驗
+        document.getElementById('start-quiz-btn').addEventListener('click', () => {
+            currentQuestionIndex = 0;
+            score = 0;
+            switchView('quiz');
+            loadQuestion();
+        });
+
+        // 載入題目
+        function loadQuestion() {
+            const currentQ = quizData[currentQuestionIndex];
+            document.getElementById('question-counter').textContent = `${currentQuestionIndex + 1} / ${quizData.length}`;
+            document.getElementById('question-text').textContent = currentQ.question;
+            const optsContainer = document.getElementById('options-container');
+            optsContainer.innerHTML = '';
+            const nextBtn = document.getElementById('next-btn');
+            nextBtn.disabled = true;
+
+            currentQ.options.forEach((option, index) => {
+                const label = document.createElement('label');
+                label.className = "flex items-center p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 has-[:checked]:bg-indigo-50 has-[:checked]:border-indigo-500";
+                label.innerHTML = `<input type="radio" name="quiz-option" value="${index}" class="w-4 h-4 text-indigo-600"><span class="ml-3 text-sm">${option}</span>`;
+                label.querySelector('input').addEventListener('change', () => nextBtn.disabled = false);
+                optsContainer.appendChild(label);
+            });
+            nextBtn.textContent = currentQuestionIndex === quizData.length - 1 ? '送出成績' : '下一題';
+        }
+
+        // 下一題 / 送出成績
+        document.getElementById('next-btn').addEventListener('click', async () => {
+            const selected = document.querySelector('input[name="quiz-option"]:checked');
+            if (!selected) return;
+
+            if (parseInt(selected.value) === quizData[currentQuestionIndex].answer) {
+                score += (100 / quizData.length);
+            }
+
+            currentQuestionIndex++;
+            if (currentQuestionIndex < quizData.length) {
+                loadQuestion();
+            } else {
+                await submitScore();
+            }
+        });
+
+        // 上傳成績至後端
+        async function submitScore() {
+            showLoading('儲存成績中...');
+            const finalScore = Math.round(score);
+            const time = new Date().toLocaleString('zh-TW');
+
+            if (GOOGLE_APP_SCRIPT_URL) {
+                try {
+                    await fetch(GOOGLE_APP_SCRIPT_URL, {
+                        method: 'POST',
+                        body: JSON.stringify({ action: 'saveScore', name: currentUser, score: finalScore, time: time }),
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                    });
+                } catch (e) { console.error('儲存失敗'); }
+            } else {
+                // 本地模擬
+                const scores = JSON.parse(localStorage.getItem('mockDB_scores') || '[]');
+                scores.push({ name: currentUser, score: finalScore, time });
+                localStorage.setItem('mockDB_scores', JSON.stringify(scores));
+            }
+
+            hideLoading();
+            document.getElementById('score-display').textContent = finalScore;
+            switchView('result');
+        }
+
+        // 點擊回個人首頁
+        document.getElementById('back-to-dashboard-btn').addEventListener('click', () => {
+            enterDashboard(currentUser);
+        });
+
+    </script>
+</body>
+</html>
